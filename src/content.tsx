@@ -12,6 +12,7 @@ type Settings = {
   eventDurationMinutes: number;
   timezone: string;
   manabaHost: string;
+  defaultCalendarId: string;
 };
 
 const ADDED_IDS_STORAGE_KEY = 'manabaGCalendarPlus.addedAssignmentIds';
@@ -20,6 +21,7 @@ const DEFAULT_SETTINGS: Settings = {
   eventDurationMinutes: 60,
   timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
   manabaHost: '',
+  defaultCalendarId: '',
 };
 const BUTTON_CLASS = 'mgcp-button';
 const SECONDARY_BUTTON_CLASS = 'mgcp-button-secondary';
@@ -67,6 +69,7 @@ const sanitizeSettings = (settings: Partial<Settings>): Settings => {
       : DEFAULT_SETTINGS.eventDurationMinutes,
     timezone: settings.timezone?.trim() || DEFAULT_SETTINGS.timezone,
     manabaHost: settings.manabaHost?.trim().toLowerCase() || DEFAULT_SETTINGS.manabaHost,
+    defaultCalendarId: settings.defaultCalendarId?.trim() || DEFAULT_SETTINGS.defaultCalendarId,
   };
 };
 
@@ -277,6 +280,9 @@ const createCalendarUrl = (assignment: Assignment, settings: Settings): string =
   url.searchParams.set('ctz', settings.timezone);
   url.searchParams.set('details', details);
   url.searchParams.set('location', 'manaba');
+  if (settings.defaultCalendarId) {
+    url.searchParams.set('src', settings.defaultCalendarId);
+  }
   return url.toString();
 };
 
@@ -324,7 +330,7 @@ const getInputValue = (form: HTMLFormElement, name: string): string => {
   return input?.value ?? '';
 };
 
-const enhanceExistingCalendarForms = async (): Promise<number> => {
+const enhanceExistingCalendarForms = async (settings: Settings): Promise<number> => {
   const forms = Array.from(document.querySelectorAll<HTMLFormElement>('form')).filter((form) => {
     return form.method.toUpperCase() === 'GET'
       && /google\.[^/]+\/calendar\/event|calendar\.google\.com\/calendar\/render/.test(form.action)
@@ -338,6 +344,16 @@ const enhanceExistingCalendarForms = async (): Promise<number> => {
   const addedIds = new Set(await getAddedIds());
   forms.forEach((form) => {
     form.setAttribute(INDIVIDUAL_MARK, 'true');
+    if (settings.defaultCalendarId) {
+      let calendarInput = form.querySelector<HTMLInputElement>('input[name="src"]');
+      if (!calendarInput) {
+        calendarInput = document.createElement('input');
+        calendarInput.type = 'hidden';
+        calendarInput.name = 'src';
+        form.appendChild(calendarInput);
+      }
+      calendarInput.value = settings.defaultCalendarId;
+    }
     const assignmentId = getAssignmentIdFromUrl(window.location.href);
     const wrapper = document.createElement('div');
     wrapper.className = 'mgcp-inline-actions';
@@ -643,7 +659,7 @@ const enhancePage = async (): Promise<void> => {
   }
 
   injectStyles();
-  const enhancedFormCount = await enhanceExistingCalendarForms();
+  const enhancedFormCount = await enhanceExistingCalendarForms(settings);
   if (enhancedFormCount === 0) {
     await insertIndividualButton(settings);
   }
